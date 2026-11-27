@@ -6,6 +6,82 @@ The format follows the spirit of [Keep a Changelog](https://keepachangelog.com/e
 
 ## [Unreleased]
 
+## [1.3.14.1] - 2026-11-27
+
+### Changed
+
+- Merge upstream v1.3.11: build the dashboard with Hermes' selected Node/npm environment and its
+  native frontend builder (Vite fallback for older checkouts), and allow 30 bounded token checks
+  before disabling dashboard routes instead of installing a placeholder token.
+- Merge upstream v1.3.12: source selection works with `ruamel.yaml` or PyYAML; an official
+  blank-ref update that finds local checkout changes is held with a warning and the retained
+  source starts; `pnpm` workspace checkouts build the dashboard through Hermes' native helpers.
+- Merge upstream v1.3.13: Hermes Desktop logins survive add-on restarts. The verified password
+  hash and a random signing secret are kept in the primary profile's home
+  (`/config/.hermes/.ha-desktop-auth.json`, mode 0600); changing the password or logging out still
+  ends sessions, and the first start after updating needs one new login.
+- Merge upstream v1.3.14: `auto_update` can now apply source updates when the add-on's own
+  dashboard compatibility patches are the only local changes — they are verified byte for byte,
+  restored before the update and re-applied afterwards. User edits, staged/untracked changes,
+  diverged commits and conflicts keep the previous hold-off behavior.
+- Keep the fork's entrypoint contract and identity: `/entrypoint-local.sh` still applies
+  container-fixes before `exec /run.sh`; Node.js 26, `hassio_api`/`hassio_role: manager` and the
+  fork's `slug`/`image`/`url`/`apply_fixes` option survive the rebase.
+
+### Verified
+
+- Local regression suite: 227 tests, 1 failure, 5 skipped. The failure is the pinned upstream
+  defect (`test_gateway_supervisor_rejects_changed_parent_before_launch`), which fails identically
+  on a pristine upstream checkout. The skips are environment-dependent: four need `ruamel.yaml`
+  (the container's Hermes venv has it, this runner does not) and one is an opt-in Docker nginx
+  test.
+- `/run.sh` patch compatibility (container-fixes `fix_run_sh`): patches 5c, 5d, 5e, 5h and 5i apply
+  to the v1.3.14 `run.sh` and stay idempotent with a clean `bash -n`. Patch 5f needed a new anchor:
+  upstream v1.3.11 rewrote the dashboard token loop (`seq 1 30`, curl timeouts, `return 1`), so the
+  auth-mode 302 short-circuit now targets that loop.
+- Container and Home Assistant Supervisor validation of this release is still pending; CI builds
+  the image on release.
+
+### Fixed
+- Let `auto_update` apply source updates when the add-on's own dashboard compatibility patches are the only local changes. Their content is verified byte for byte against the add-on's patcher run on the committed files; they are then restored before the update and re-applied after it in the same start. User edits, including edits to patched files, staged changes and untracked files still hold the update. An already current checkout keeps its patches, so startup does not rebuild the dashboard. Addresses #64.
+
+### Verification
+- Isolated unit discovery: 224 passed, 3 skipped (Linux prctl, local nginx syntax and opt-in Docker nginx runtime checks), including real-Git tests for patch-only, user-edited, staged, untracked, unverifiable, already current, diverged and conflicted checkouts. No container, Raspberry Pi or Home Assistant Supervisor test was performed.
+
+
+## [1.3.13] - 2026-11-25
+
+### Fixed
+- Keep Hermes Desktop logins across add-on restarts while `access_password` stays unchanged. Since Hermes v0.23.2, Desktop sessions are bound to the configured password hash and signing secret; the launcher created a freshly salted hash on every start and supplied no stable secret, so each restart ended all sessions. It now stores the verified hash and a random signing secret in the primary profile's Hermes home (normally `/config/.hermes/.ha-desktop-auth.json`, mode 0600, no plaintext). Changing the password or logging out still ends sessions. The first start after this update requires one new login. Addresses #68.
+
+### Verification
+- Isolated unit discovery: 216 passed, 3 skipped (Linux prctl, local nginx syntax and opt-in Docker nginx runtime checks).
+- A round-trip against the official Hermes v0.23.3 authentication code kept access and refresh tokens valid across a simulated restart, while logout and a password change still invalidated them; the previous launcher lost the session in the same check. No container, Desktop client or Home Assistant Supervisor test was performed.
+
+
+## [1.3.12] - 2026-11-18
+
+### Fixed
+- Read saved source-channel choices with ruamel.yaml when the selected Hermes environment lacks PyYAML, keeping the native resolver in its compatible Python environment. Addresses #65.
+- Hold source updates with a warning when local changes exist, preserving the checkout and allowing startup with the retained source. The update is deferred; generated patches and user edits are not discarded. Existing Git conflicts and invalid source targets still fail explicitly. Addresses #64.
+- Prepare pnpm workspace dependencies and compile the dashboard through the selected checkout's native source-build helpers. Retain the legacy frontend path and expose package-manager errors in the bounded build log. Addresses #61.
+
+### Verification
+- Isolated unit discovery: 211 passed, 3 skipped (Linux prctl, local nginx syntax and opt-in Docker nginx runtime checks). The 49 source-selector/build/readiness tests passed separately.
+- The production dashboard helper completed a real dependency installation and web build against official Hermes v0.23.1 in an isolated macOS checkout, producing index.html and 46 assets. No container, Raspberry Pi or Home Assistant Supervisor test was performed.
+
+
+## [1.3.11] - 2026-11-09
+
+### Fixed
+- Use Hermes' package manager to prepare its selected Node/npm environment and use the native frontend builder when the checkout provides it. Prepare web dependencies first, retain the Vite fallback for older checkouts, and show bounded build failure output.
+- Wait up to 30 checks for the dashboard session token with curl connection and total timeouts. If it remains unavailable, disable dashboard routes and direct token maps while keeping other add-on services running.
+
+### Verification
+- New focused RED/GREEN regressions - 7 passed; baseline failures reproduced for Node selection/native build, delayed and permanent token readiness, curl timeouts, and unavailable-token map suppression. Existing dashboard-unavailable routing and direct-port token-guard tests - 2 passed.
+- Isolated add-on unittest coverage with Python 3.11.15 - 198 passed, 3 skipped: opt-in Docker nginx runtime test, rendered nginx syntax test without a local nginx binary, and a Linux-only prctl test. No add-on container or Home Assistant Supervisor smoke was performed.
+- `bash -n hermes_agent/run.sh hermes_agent/nginx-render.sh`, `config.yaml` parse/version check, and `git diff --check` passed.
+
 ## [1.3.10.2] - 2026-11-06
 
 ### Added
@@ -57,6 +133,7 @@ The format follows the spirit of [Keep a Changelog](https://keepachangelog.com/e
   dashboard-start patches 5a/5b/5g stay retired since v1.3.5.
 - Container and Home Assistant Supervisor validation of this release is still pending; the image
   is built by CI on release.
+
 
 ## [1.3.10] - 2026-10-24
 
