@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.8.54.0
+
+- Upstream base bumped to `v3.8.54` (tag `1c880c5c`, released 2026-11-17; 920 commits over the `.53` cycle, ~66% of the diff is `docs/`, ~15% `tests/`, ~12% runtime)
+- All six patches still apply; **none is superseded**. Five apply exactly, `03` needs a 6-line offset:
+  - `01-opencode-monthly-alias` — exact. Upstream still does not recognise `mcp_monthly` as the monthly window in `getWindowsMapQuotaWindow`
+  - `02-quota-refresh-apikey` — **regenerated for v3.8.54 and reworked**, not just re-anchored: `getQuotaCache()` now starts with a Codex owner-epoch check that returns early, and `hydrateQuotaCacheFromSnapshots()` calls `getQuotaCache()` on entry. Applying the old patch text verbatim makes the two functions call each other (`RangeError: Maximum call stack size exceeded`, reproduced on `tests/unit/quota-cache-hydrate-5015.test.ts`, 3/3 failing). The regenerated patch hydrates on the miss **and** reads the cache map directly inside the hydrator
+  - `03-reset-aware-monthly-pace` — applies exactly against the new tag context (offset -6 on two hunks, 0 fuzz). Upstream's monthly blend (25%) and weights are untouched
+  - `04-provider-quota-window-aliases` — exact. Upstream maps `session` / `session (5h)` / `code_5h`, still not command-code's `five_hour` / `credits`
+  - `05-command-code-slow-enrichments` / `06-models-dev-commandcode-map` — exact; neither `usage/command-code.ts` nor `modelsDevSync/transform.ts` changed in the range (the executor did, the usage adapter did not)
+- Nothing in `v3.8.53..v3.8.54` reverses a local fix, and none of the watchdog/504 issues recorded in the `.53` audit is fixed here either: `omni-sse/utils/directResponseStartTimeout.ts` only gains an image-request floor (`OMNIROUTE_DIRECT_IMAGE_HEADERS_TIMEOUT_MS`) plus a message change; the reasoning/local floors and the #13703 retry ceiling are unchanged from `.53`
+- Data: 18 new migrations (`226`..`241`), all additive (`ALTER TABLE ... ADD COLUMN`, `CREATE TABLE IF NOT EXISTS`, indexes). Replayed against a copy of the production `storage.sqlite` (ledger at 225): 18/18 applied, 0 failures, row counts unchanged
+- Dockerfile: base image and workspace layout unchanged upstream (still `node:26.12.1-trixie-slim`, same three workspaces). Upstream added `COPY LICENSE` to its runner; not needed here (this addon's runner is a local replica)
+- Verified: the six patches apply in order on the tag, the patched tree is byte-identical to the hand-audited tree, the introduced symbols appear once each, `tsc` reports no diagnostics in the touched files, and `quota-cache-hydrate-5015`, `quota-cache-snapshot-dedup-4438`, `quota-cache-is-exhausted-per-window-5923`, `quota-cache-freshness`, `generic-quota-fetcher`, `reset-aware-request-scope-12600` and `models-dev-commandcode-map` all pass
+- Verified locally on this machine as well, independently of the handoff: all six patches apply with 0 fuzz on a clean `v3.8.54` clone, `quota-cache-hydrate-5015` + `models-dev-commandcode-map` pass 5/5 after `npm ci`, and re-introducing the `.53` behaviour by hand (`getQuotaCache` falling back to the hydrator) reproduces `RangeError: Maximum call stack size exceeded` 3/3 — so the rework is load-bearing, not cosmetic
+
 ## 3.8.53.0
 
 - Upstream base bumped to `v3.8.53` (tag `599a2d83`, released 2026-11-06)
