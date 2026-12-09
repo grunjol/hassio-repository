@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.8.55.0
+
+- Upstream base bumped to `v3.8.55` (tag `dc272bfe`, released 2026-12-06; 142 commits over the `.54` cycle)
+- **Do not target `v3.8.54-hotfix.1`** (`d76ee27a`, 2026-12-02): it is a *parallel* line on top of `.54`, NOT an ancestor of `.55`. Its one runtime fix (antigravity Argon entitlement for Gemini 4, `#21132`) is already present in `.55` — verified: `src/lib/usage/providerLimits/argonExclusions.ts` is identical in both tags. Pinning the hotfix would drop everything `.55` shipped
+- All six patches still apply; **none is superseded**. Five apply exactly, `03` needs a 6-line offset, `02` is regenerated (see below)
+- `02-quota-refresh-apikey` — **regenerated against v3.8.55** (the previous copy applied with `fuzz 2`). Still required: `refreshEntry` keeps `authType !== "oauth"` and `getQuotaCache` still returns early without hydrating. The regeneration preserves the anti-recursion rule documented in the Dockerfile: `getQuotaCache` hydrates on the miss, while `hydrateQuotaCacheFromSnapshots` reads the map directly instead of calling back into `getQuotaCache`
+- `03-reset-aware-monthly-pace` — applies with a 6-line offset. `.55` grew the monthly-related code by ~116 lines, but inside `scoreExpiryFirstQuota`, not `scoreResetAwareQuota`; there is still no `pace` mode upstream (`scoreDepletionPace`: 0 occurrences)
+- `05-command-code-slow-enrichments` — applies with a 28-line offset and coexists with `.55`'s new `PLAN_CREDIT_CAPS` / `PLAN_ID_ALIASES` (upstream now derives the credits total from a per-plan cap; the patch only adds timeouts + caches for the slow `/alpha` enrichments). Single `creditsTotal` assignment after applying — no double logic
+- `04-provider-quota-window-aliases` and `06-models-dev-commandcode-map` — apply exactly; upstream `normalizeQuotaWindows` still maps only `session`/`code_5h` and `weekly`/`code_7d`, with no command-code keys (`five_hour`/`credits`), and `modelsDevSync/transform.ts` has no `commandcode` mapping
+- `01-opencode-monthly-alias` — **kept, but now nearly redundant**: see the note below
+- Dockerfile: follow upstream's base-image bump from `node:26.12.1-trixie-slim` to `node:26.13.0-trixie-slim` (the handoff only bumps the source tag). The workspace set is unchanged (`open-sse`, `browser-pool`, `ui-kit`), so the manifest copies stay as they were
+- Verified locally as well: all six patches apply on a clean tag, `npm ci` with the new lockfile succeeds, `wreq-js` and `better-sqlite3` load, and `quota-cache-hydrate-5015` + `models-dev-commandcode-map` + `generic-quota-fetcher` pass 28/28
+- Note on patch 05 vs the new plan caps: upstream now derives `total` from `PLAN_CREDIT_CAPS` (`individual-goat` = 70) and only falls back to `periodUsed + remaining` when there is no cap. Patch 05 keeps that fallback accurate by making the subscription/summary calls succeed where they used to time out, but with a known plan the cap wins — so the credits row is bound by the cap, not by the monthly API figure
+
+### Absorbed / superseded upstream work
+
+| Local change | Upstream status in v3.8.55 | Action |
+|---|---|---|
+| Alias `mcp_monthly` → monthly (patch 01) | **partially absorbed**: `getOpencodeUsage` still files the plan window as `mcp_monthly`, but `.55` added `MONTHLY_WINDOW_KEY_BY_PROVIDER` in `src/sse/services/expiryFirstMetrics.ts` which already aliases `mcp_monthly`→`monthly` for `opencode-go`/`opencode-zen`, and the bespoke opencode fetcher now emits a structural top-level `windowMonthly` too | **keep for now, candidate to drop**: our patch covers the `quotaScoring` paths that read the raw `windows` map (`getWindowsMapQuotaWindow`), which upstream's per-provider alias does not reach. Re-evaluate on the next bump |
+| `credits` total for command-code (old 3.8.51.1 fix, already dropped from the set) | **fully absorbed** by `PLAN_CREDIT_CAPS` + `PLAN_ID_ALIASES` + the monthly/extra split in `.55` (`#20587`, `#20816`) | nothing to do — it is no longer one of our patches |
+| Snapshot hydration accessor (patch 02, hydration half) | **partially absorbed**: `.55` ships `getQuotaCacheOrSnapshot()` (#18541), but only `expiryFirstAccountSelection.ts` uses it; `getQuotaCache()` and the routing call-sites still miss snapshots | keep patch 02 |
+| Reset-aware monthly window (old patch 01 of the `.50` era) | **fully absorbed** upstream since `.52` (#15480) | already dropped |
+
 ## 3.8.54.0
 
 - Upstream base bumped to `v3.8.54` (tag `1c880c5c`, released 2026-11-17; 920 commits over the `.53` cycle, ~66% of the diff is `docs/`, ~15% `tests/`, ~12% runtime)
