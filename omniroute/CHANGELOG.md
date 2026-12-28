@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.8.56.0
+
+- Upstream base bumped to `v3.8.56` (tag `1644dcc888f310047d4938f003ea535579475485`, released 2026-12-24; the cycle spans 1,314 PRs and 1,427 changelog entries)
+- Upstream behavior changes to review before upgrading (from the v3.8.56 release notes):
+  - **API-key groups with model rules** now apply to combos, `/v1/search`, `/v1/web/fetch`, embeddings, images, video, audio, moderation and rerank — not only direct chat. Check each group allows the models/combos its keys use (`search` / `web-fetch` for those routes)
+  - **API-key budgets**: every daily, weekly and monthly limit above 0 now blocks in its own period (previously only the "Reset Interval" limit did). Set unwanted limits to 0 in **Costs > Budget**
+  - **Process-spawning routes** (CLI tools, plugins, skills, tunnels, auto-update, MITM, embedded services, ACP agents) now require a dashboard session or an API key with the `manage` scope. In Docker this applies even from the same machine; enable **Require login** or set `INITIAL_PASSWORD`
+  - **IP access lists** now follow standard CIDR prefix rules (`0.0.0.0/0` matches every IPv4 address) and IPv6 CIDR entries take effect; re-check Block/Allow lists after upgrading
+  - Browser-backed providers need Chromium downloaded again for the new Playwright (not relevant to this add-on's bundled standalone image unless you installed them yourself); disabled combos now answer `400 Routing combo is inactive`
+  - Claude Web (`cw/`) old models now answer 400; Arena (`lmarena/`) model list was replaced (old aliases mostly 404)
+- `07-command-code-session-id` — **removed**: upstream #23311 shipped in v3.8.56 (the provider endpoint now sends a conversation-stable `CommandCode-Session-Id` header itself, including the native client-header override). The `.55.1` backport is no longer needed
+- `02-quota-refresh-apikey` — **reworked**:
+  - The refresh half is replaced by upstream's new opt-in flag `APIKEY_QUOTA_REFRESH_ENABLED` (#22007, default off). The runner sets `ENV APIKEY_QUOTA_REFRESH_ENABLED=true` to preserve the add-on's background quota refresh for API-key providers such as command-code and opencode-go; a dashboard feature-flag override still wins
+  - The hydration half remains required: `getQuotaCache()` still reads only the in-memory cache, while routing call-sites read through it. The patch now extracts `getCachedQuotaEntry()` (preserving the Codex owner-epoch fence) and hydrates from `quota_snapshots` on a miss; `hydrateQuotaCacheFromSnapshots()` reads through that accessor instead of `getQuotaCache()` so the two do not recurse
+- `01-opencode-monthly-alias` — **regenerated** against upstream's new `matchesResetWindowKey()` helper. Still needed: `quotaScoring.ts` does not treat `mcp_monthly` as monthly (the provider-specific alias in `expiryFirstMetrics.ts` does not reach `getWindowsMapQuotaWindow`); the alias is now added in the helper
+- `03-reset-aware-monthly-pace` — applies with a 5-line offset; upstream still has no `pace` monthly mode and keeps the 25% monthly blend untouched
+- `04-provider-quota-window-aliases` — applies with a 6-line offset; upstream still does not map command-code's `credits` / `five_hour` in `normalizeQuotaWindows`
+- `05-command-code-slow-enrichments` — applies with a 28-line offset; still needed and coexists with upstream's `PLAN_CREDIT_CAPS` / `PLAN_ID_ALIASES`
+- `06-models-dev-commandcode-map` — applies with a 4-line offset; still needed (`models.dev` has no `commandcode` entry in `MODELS_DEV_PROVIDER_MAP`)
+- Dockerfile: base image bumped from `node:26.13.0-trixie-slim` to `node:26.15.1-trixie-slim` (upstream v3.8.56 fixes the V8 `JSON.parse()` use-after-free, CVE-2026-143945). Workspace set unchanged (`open-sse`, `browser-pool`, `ui-kit`). Healthcheck start period raised from 15s to 180s to match upstream (first boot can spend >60s on migrations)
+- Verified locally against a clean `v3.8.56` clone: all six patches apply in order with 0 fuzz and each introduced symbol appears once; `npm ci` + native `better-sqlite3` rebuild succeeds; targeted unit tests pass 76/78. The two failing assertions are in upstream's new `kimi-apikey-quota-and-ui.test.ts` and expect `getQuotaCache()` to return `null` after a cache eviction — patch 02 intentionally changes that by hydrating persisted snapshots (the documented hydration half), so those are expected local deviations
+
 ## 3.8.55.1
 
 - `07-command-code-session-id` — **new**, backport of upstream [#23311](https://github.com/cheaper-inference/OmniRoute/pull/23311) (shipped in `v3.8.56`). Command Code's Provider API now rejects requests without a per-conversation `CommandCode-Session-Id` header (`400 Missing session ID`). The id is reused from the client session (e.g. opencode's `x-opencode-session` / `x-session-affinity`) or derived from the conversation prefix
