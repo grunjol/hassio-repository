@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.8.55.1
+
+- `07-command-code-session-id` — **new**, backport of upstream [#23311](https://github.com/cheaper-inference/OmniRoute/pull/23311) (shipped in `v3.8.56`). Command Code's Provider API now rejects requests without a per-conversation `CommandCode-Session-Id` header (`400 Missing session ID`). The id is reused from the client session (e.g. opencode's `x-opencode-session` / `x-session-affinity`) or derived from the conversation prefix
+- A custom `CommandCode-Session-Id` header set on the connection still overrides the derived id: remove it if it was added as a workaround
+- **Drop patch 07 when bumping to `v3.8.56` or later**
+
 ## 3.8.55.0
 
 - Upstream base bumped to `v3.8.55` (tag `dc272bfe`, released 2026-12-06; 142 commits over the `.54` cycle)
